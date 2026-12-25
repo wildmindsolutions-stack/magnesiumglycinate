@@ -1,323 +1,159 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Icon } from './Icon';
+import { useEffect, useState } from 'react';
+import Icon from './Icon';
 
-type Props = {
-  products: { name: string; flagship: boolean }[];
-  email: string;
-  // Optional form backend (Formspree, Getform, ...). Without it the form opens a pre-filled email.
-  endpoint: string;
-};
+type Props = { products: string[]; email: string; endpoint: string; siteName: string };
 
-const NEEDS = [
-  { id: 'Quotation', label: 'Quotation', icon: 'payments', desc: 'Pricing & commercial terms' },
-  { id: 'COA', label: 'COA', icon: 'verified', desc: 'Certificate of Analysis' },
-  { id: 'Sample', label: 'Evaluation Sample', icon: 'science', desc: 'Lab testing sample' },
-  { id: 'Specification sheet', label: 'Specification Sheet', icon: 'description', desc: 'Technical data sheet' },
-  { id: 'Technical dossier', label: 'Technical Dossier', icon: 'folder_zip', desc: 'Regulatory & quality pack' },
-];
+const REQUESTS = ['Quote', 'COA', 'Samples', 'Documents'];
 
-export default function EnquiryForm({ products, email, endpoint }: Props) {
-  const [product, setProduct] = useState(products.find((p) => p.flagship)?.name ?? products[0]?.name);
-  const [selectedNeeds, setSelectedNeeds] = useState<string[]>(['Quotation']);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [sending, setSending] = useState(false);
+export default function EnquiryForm({ products, email, endpoint, siteName }: Props) {
+  const [product, setProduct] = useState(products[0] ?? '');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'mailto' | 'error'>('idle');
+  const [startedAt, setStartedAt] = useState('');
 
-  // Pre-select the product passed from a "Request quote" link (?product=...).
+  // Pre-select the product passed as ?product=… from "Quote" buttons; note when the form was opened (spam check).
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('product');
-    if (requested && products.some((p) => p.name === requested)) setProduct(requested);
-  }, [products]);
+    const q = new URLSearchParams(window.location.search).get('product');
+    if (q) setProduct(q);
+    setStartedAt(String(Date.now()));
+  }, []);
 
-  const toggleNeed = (id: string) => {
-    setSelectedNeeds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
+  /** Opens the visitor's email app with the enquiry filled in. */
+  function openMail(data: FormData, requests: string) {
+    const lines = [
+      `Product: ${data.get('product')}`,
+      `Request: ${requests || '-'}`,
+      `Quantity: ${data.get('quantity') || '-'}`,
+      `Application: ${data.get('application') || '-'}`,
+      '',
+      `${data.get('message') || ''}`,
+      '',
+      `${data.get('name')}`,
+      `${data.get('company')}`,
+      `${data.get('country')}`,
+      `${data.get('email')}${data.get('phone') ? ` · ${data.get('phone')}` : ''}`,
+    ];
+    const subject = `Enquiry: ${data.get('product')} (${siteName})`;
+    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+    setStatus('mailto');
+  }
 
-  async function onSubmit(ev: FormEvent<HTMLFormElement>) {
-    ev.preventDefault();
-    setStatus(null);
-    const form = ev.currentTarget;
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
     const data = new FormData(form);
-    if (data.get('website')) return; // honeypot
+    const requests = data.getAll('request').join(', ');
+    data.set('request', requests);
+    data.set('site', siteName);
 
-    if (endpoint) {
-      setSending(true);
-      try {
-        const res = await fetch(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
-        if (!res.ok) throw new Error(String(res.status));
-        form.reset();
-        setSelectedNeeds(['Quotation']);
-        setStatus({
-          kind: 'ok',
-          text: 'Thank you! We have received your enquiry. Our sales and regulatory team will reply within one working day.',
-        });
-      } catch {
-        setStatus({
-          kind: 'err',
-          text: `Sorry, the form could not be submitted. Please email directly to ${email} instead.`,
-        });
-      } finally {
-        setSending(false);
-      }
+    if (!endpoint) {
+      openMail(data, requests);
       return;
     }
 
-    const body = [
-      `Name: ${data.get('name')}`,
-      `Company: ${data.get('company') || '-'}`,
-      `Email: ${data.get('email')}`,
-      `Phone: ${data.get('phone') || '-'}`,
-      `Country: ${data.get('country') || '-'}`,
-      `Product: ${data.get('product')}`,
-      `Quantity: ${data.get('quantity') || '-'}`,
-      `Requesting: ${data.getAll('needs').join(', ') || '-'}`,
-      '',
-      String(data.get('message') || ''),
-    ].join('\n');
-    const subject = `Enquiry: ${data.get('product')} (${data.get('company') || data.get('name')})`;
-    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    setStatus({
-      kind: 'ok',
-      text: `Your default email app will now open with this inquiry pre-filled. You can also write directly to ${email}.`,
-    });
+    setStatus('sending');
+    let res: Response;
+    try {
+      res = await fetch(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
+    } catch {
+      // Offline or blocked: let the visitor send it from their email app instead.
+      openMail(data, requests);
+      return;
+    }
+    // Sent only when /api/contact confirms it with {"ok":true}. A static host without the API returns an
+    // error page instead, so fall back to the email app.
+    const body = await res.json().catch(() => null);
+    const confirmed = !!body && typeof body === 'object' && (body.ok === true || (body.ok !== false && 'next' in body));
+    if (res.ok && confirmed) {
+      form.reset();
+      setStatus('sent');
+    } else if (res.status === 422) {
+      setStatus('error');
+    } else {
+      openMail(data, requests);
+    }
+  }
+
+  if (status === 'sent') {
+    return (
+      <div className="form-done" role="status">
+        <span className="feature-icon"><Icon name="check" size={24} /></span>
+        <h3>Thank you, your enquiry has been sent.</h3>
+        <p>We’ll get back to you within 24 hours.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="form-wrapper">
-      <form className="inquiry-form-card" onSubmit={onSubmit} aria-label="Quotation and Sample Request Form">
-        <div className="form-card-header">
-          <div className="form-title-wrap">
-            <span className="form-kicker">Fast Response Guaranteed</span>
-            <h2 className="form-heading">Request a Quotation & Samples</h2>
-            <p className="form-subheading">
-              Complete the details below to receive factory pricing, batch COA, or laboratory evaluation samples.
-            </p>
-          </div>
-        </div>
+    <form className="form" onSubmit={onSubmit}>
+      <div className="form-row">
+        <label>
+          Product <span aria-hidden="true">*</span>
+          <select name="product" required value={product} onChange={(e) => setProduct(e.target.value)}>
+            {!products.includes(product) && product && <option value={product}>{product}</option>}
+            {products.map((p) => <option key={p}>{p}</option>)}
+            <option>Other / multiple products</option>
+          </select>
+        </label>
+        <label>
+          Quantity required
+          <input name="quantity" placeholder="e.g. 500 kg, then 2 MT/year" />
+        </label>
+      </div>
 
-        {/* Section 1: Contact Details */}
-        <div className="form-section">
-          <div className="section-title">
-            <span className="section-num">1</span>
-            <span>Your Contact Information</span>
-          </div>
+      <fieldset className="form-checks">
+        <legend>I would like</legend>
+        {REQUESTS.map((r, i) => (
+          <label key={r} className="check">
+            <input type="checkbox" name="request" value={r} defaultChecked={i === 0} /> {r}
+          </label>
+        ))}
+      </fieldset>
 
-          <div className="form-grid">
-            <div className="form-field">
-              <label htmlFor="f-name">
-                Full Name <span className="req" aria-hidden="true">*</span>
-              </label>
-              <div className="input-wrap">
-                <input
-                  id="f-name"
-                  name="name"
-                  required
-                  placeholder="e.g. John Doe"
-                  autoComplete="name"
-                />
-              </div>
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="f-company">
-                Company / Organization
-              </label>
-              <div className="input-wrap">
-                <input
-                  id="f-company"
-                  name="company"
-                  placeholder="e.g. NutraHealth Labs"
-                  autoComplete="organization"
-                />
-              </div>
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="f-email">
-                Work Email <span className="req" aria-hidden="true">*</span>
-              </label>
-              <div className="input-wrap">
-                <input
-                  id="f-email"
-                  name="email"
-                  type="email"
-                  required
-                  placeholder="e.g. name@company.com"
-                  autoComplete="email"
-                />
-              </div>
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="f-phone">
-                Phone / WhatsApp
-              </label>
-              <div className="input-wrap">
-                <input
-                  id="f-phone"
-                  name="phone"
-                  type="tel"
-                  placeholder="e.g. +1 (555) 019-2834"
-                  autoComplete="tel"
-                />
-              </div>
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="f-country">
-                Destination Country
-              </label>
-              <div className="input-wrap">
-                <input
-                  id="f-country"
-                  name="country"
-                  placeholder="e.g. United States, Germany, India"
-                  autoComplete="country-name"
-                />
-              </div>
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="f-qty">
-                Required Quantity
-              </label>
-              <div className="input-wrap">
-                <input
-                  id="f-qty"
-                  name="quantity"
-                  placeholder="e.g. 500 kg, 2 MT, 20ft FCL"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Section 2: Product & Documentation Needs */}
-        <div className="form-section">
-          <div className="section-title">
-            <span className="section-num">2</span>
-            <span>Product & Documentation Needed</span>
-          </div>
-
-          <div className="form-field full-width">
-            <label htmlFor="f-product">
-              Selected Magnesium Compound <span className="req" aria-hidden="true">*</span>
-            </label>
-            <div className="select-wrap">
-              <select
-                id="f-product"
-                name="product"
-                required
-                value={product}
-                onChange={(e) => setProduct(e.target.value)}
-              >
-                {products.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name} {p.flagship ? '★ (Flagship Chelated Grade)' : ''}
-                  </option>
-                ))}
-                <option value="Other / several products">Multiple Products / Other Specification</option>
-              </select>
-              <span className="select-arrow" aria-hidden="true">
-                <Icon name="expand_more" />
-              </span>
-            </div>
-          </div>
-
-          <div className="form-field full-width">
-            <span className="field-group-label">Please provide me with:</span>
-            <div className="chips-grid" role="group" aria-label="Requested documents and samples">
-              {NEEDS.map((n) => {
-                const isChecked = selectedNeeds.includes(n.id);
-                return (
-                  <label
-                    key={n.id}
-                    className={`chip-toggle ${isChecked ? 'is-checked' : ''}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      toggleNeed(n.id);
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      name="needs"
-                      value={n.id}
-                      checked={isChecked}
-                      onChange={() => {}}
-                      className="hp-check"
-                    />
-                    <span className="chip-indicator" aria-hidden="true">
-                      {isChecked ? <Icon name="check" /> : <Icon name={n.icon} />}
-                    </span>
-                    <span className="chip-text">
-                      <span className="chip-label">{n.label}</span>
-                      <span className="chip-desc">{n.desc}</span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Section 3: Additional Notes */}
-        <div className="form-section">
-          <div className="section-title">
-            <span className="section-num">3</span>
-            <span>Specifications & Project Details</span>
-          </div>
-
-          <div className="form-field full-width">
-            <label htmlFor="f-msg">
-              Additional Details / Application Requirements
-            </label>
-            <div className="textarea-wrap">
-              <textarea
-                id="f-msg"
-                name="message"
-                rows={4}
-                placeholder="Mention formulation application (tablets, capsules, drinks), preferred particle mesh size, custom packaging (fiber drums vs bags), target delivery port, or compliance requirements."
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Honeypot field for bot protection */}
-        <input className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
-
-        {/* Submit Bar */}
-        <div className="form-submit-row">
-          <button className="submit-btn" type="submit" disabled={sending}>
-            <span className="submit-btn-text">
-              {sending ? 'Processing Request…' : 'Submit Quotation Request'}
-            </span>
-            <span className="submit-btn-icon" aria-hidden="true">
-              <Icon name="send" />
-            </span>
-          </button>
-          
-          <div className="privacy-note">
-            <span className="privacy-icon" aria-hidden="true">
-              <Icon name="lock" />
-            </span>
-            <span>Your information is strictly protected. Mutual NDA signed on request. No spam.</span>
-          </div>
-        </div>
-
-        {status && (
-          <div className={`form-feedback-banner ${status.kind}`} role="status" aria-live="polite">
-            <span className="feedback-icon" aria-hidden="true">
-              <Icon name={status.kind === 'ok' ? 'check_circle' : 'error'} />
-            </span>
-            <div className="feedback-body">
-              <p className="feedback-text">{status.text}</p>
-            </div>
-          </div>
-        )}
-      </form>
-    </div>
+      <div className="form-row">
+        <label>
+          Full name <span aria-hidden="true">*</span>
+          <input name="name" required autoComplete="name" />
+        </label>
+        <label>
+          Company <span aria-hidden="true">*</span>
+          <input name="company" required autoComplete="organization" />
+        </label>
+      </div>
+      <div className="form-row">
+        <label>
+          Work email <span aria-hidden="true">*</span>
+          <input name="email" type="email" required autoComplete="email" />
+        </label>
+        <label>
+          Phone
+          <input name="phone" type="tel" autoComplete="tel" />
+        </label>
+      </div>
+      <div className="form-row">
+        <label>
+          Country <span aria-hidden="true">*</span>
+          <input name="country" required autoComplete="country-name" />
+        </label>
+        <label>
+          Application
+          <input name="application" placeholder="e.g. capsules, RTD beverage, tablets" />
+        </label>
+      </div>
+      <label>
+        Message
+        <textarea name="message" rows={4} placeholder="Grade or monograph, packaging, target price, delivery location…" />
+      </label>
+      {/* Spam trap for form services. Humans never see or fill it. */}
+      <input type="text" name="_gotcha" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
+      <input type="hidden" name="_t" value={startedAt} />
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={status === 'sending'}>
+        {status === 'sending' ? 'Sending…' : 'Send enquiry'} <Icon name="arrow" size={18} />
+      </button>
+      {status === 'error' && <p className="form-error" role="alert">Sorry, that didn’t go through. Please check the required fields, or email us at <a href={`mailto:${email}`}>{email}</a>.</p>}
+      {status === 'mailto' && <p className="form-note" role="status">Your email app should now open with the enquiry filled in. If it doesn’t, email us at <a href={`mailto:${email}`}>{email}</a>.</p>}
+      <p className="form-note">We’ll get back to you within 24 hours. Your details are only used to answer this enquiry.</p>
+    </form>
   );
 }

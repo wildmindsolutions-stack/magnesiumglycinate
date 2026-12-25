@@ -1,72 +1,50 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Icon } from './Icon';
+import { logo } from '@/lib/theme';
+import Icon from './Icon';
 
 type Props = {
-  company: string;
-  phone: string;
-  phoneIntl: string;
-  email: string;
-  flagshipHref: string;
+  name: string;
+  nav: { label: string; href: string }[];
 };
 
-export default function Header({ company, phone, phoneIntl, email, flagshipHref }: Props) {
-  const pathname = usePathname();
+// Floating pill header, as on adityachemicals.in: white glass bar, logo left, uppercase links, one blue button.
+export default function Header({ name, nav }: Props) {
   const [open, setOpen] = useState(false);
+  const path = usePathname();
 
-  // Close the mobile menu after navigating.
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => setOpen(false), [path]);
 
-  const nav: [string, string, boolean][] = [
-    [flagshipHref, 'Magnesium Bisglycinate', pathname === flagshipHref],
-    ['/products/', 'All Magnesium Products', pathname.startsWith('/products/') && pathname !== flagshipHref],
-    ['/about/', 'About Us', pathname === '/about/'],
-  ];
+  // Highlight one link only: the most specific one that matches this page. On /products/magnesium-creatine/
+  // that is the product link, not the general /products/ link.
+  const matches = (href: string) => (href === '/' ? path === '/' : !href.startsWith('/#') && !!path?.startsWith(href));
+  const activeHref = nav.map((n) => n.href).filter(matches).sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === activeHref;
 
   return (
-    <>
-      <div className="topbar">
-        <div className="wrap">
-          <span className="where">Manufacturer of chelated minerals since 1992 · Ahmedabad, India · Boca Raton, USA</span>
-          <span className="links">
-            <a href={`tel:${phoneIntl}`}>
-              <Icon name="call" /> {phone}
-            </a>
-            <a href={`mailto:${email}`}>
-              <Icon name="mail" /> {email}
-            </a>
-          </span>
-        </div>
-      </div>
-      <header className="header">
-        <div className="wrap">
-          <Link className="brand" href="/">
-            <Image src="/assets/img/brand/logo.png" alt={company} width={700} height={201} priority />
-            <span>
-              Magnesium
-              <br />
-              Products
-            </span>
-          </Link>
-          <button className="menu-btn" aria-expanded={open} aria-controls="nav" onClick={() => setOpen((o) => !o)}>
-            {open ? 'Close' : 'Menu'}
-          </button>
-          <nav className={`nav${open ? ' open' : ''}`} id="nav" aria-label="Main">
-            {nav.map(([href, label, active]) => (
-              <Link key={href} href={href} aria-current={active ? 'page' : undefined}>
-                {label}
-              </Link>
-            ))}
-            <Link className="btn btn-primary btn-round" href="/contact/">
-              Request a Quote
+    <header className="header">
+      <div className="header-in">
+        <Link href="/" className="brand" aria-label={`${name} by Aditya Chemicals, home`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="brand-logo" src={logo.src} width={logo.width} height={logo.height} alt={logo.alt} />
+          <span className="brand-sep" aria-hidden="true" />
+          <span className="brand-name">{name}</span>
+        </Link>
+        <nav className={`nav${open ? ' is-open' : ''}`} aria-label="Main">
+          {nav.map((n) => (
+            <Link key={n.href} href={n.href} className={isActive(n.href) ? 'is-active' : undefined}>
+              {n.label}
             </Link>
-          </nav>
-        </div>
-      </header>
-    </>
+          ))}
+          <Link href="/contact/" className="btn btn-primary nav-cta">Request a quote</Link>
+        </nav>
+        <button className="nav-toggle" aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'close' : 'menu'} size={26} />
+        </button>
+      </div>
+    </header>
   );
 }

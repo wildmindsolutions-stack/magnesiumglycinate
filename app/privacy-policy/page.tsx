@@ -1,44 +1,33 @@
 import type { Metadata } from 'next';
-import { Crumbs } from '@/components/ui';
-import { site } from '@/lib/data';
+import { pageMeta } from '@/lib/seo';
+import { PageHero } from '@/components/ui';
+import { company } from '@/lib/company';
+import { site } from '@/lib/site';
 
-export const metadata: Metadata = {
-  title: { absolute: `Privacy Policy | ${site.name}` },
-  description: `Privacy policy for ${site.name}, operated by ${site.company}.`,
-  alternates: { canonical: '/privacy-policy/' },
-};
+export const metadata: Metadata = pageMeta({
+  path: '/privacy-policy/',
+  title: 'Privacy policy',
+  description: `How ${company.name} handles information submitted through ${site.domain}.`,
+  noindex: true,
+});
 
 export default function PrivacyPage() {
   return (
     <>
-      <div className="page-head">
-        <div className="wrap">
-          <Crumbs items={[['/', 'Home'], ['/privacy-policy/', 'Privacy policy']]} />
-          <h1>Privacy policy</h1>
-        </div>
-      </div>
-      <section style={{ paddingTop: 48 }}>
-        <div className="wrap prose">
-          <p>This website is operated by {site.company}. We collect only the information needed to answer your enquiries.</p>
+      <PageHero title="Privacy policy" crumbs={[['/', 'Home'], ['/privacy-policy/', 'Privacy policy']]} />
+      <section className="section section-tight">
+        <div className="wrap narrow prose">
+          <p>This website, {site.domain}, is operated by {company.name}, {company.addresses.office.street}, {company.addresses.office.city}, India.</p>
           <h2>Information we collect</h2>
-          <p>
-            When you send an enquiry we receive the details you enter, such as your name, company, email address, phone number, country and message. We
-            may also collect anonymous statistics about how the site is used.
-          </p>
-          <h2>How we use it</h2>
-          <p>
-            We use your information to reply to your enquiry, send quotations and documents, and manage our business relationship with you. We do not sell
-            personal data.
-          </p>
-          <h2>Your rights</h2>
-          <p>
-            You can ask us to show, correct or delete the data we hold about you by writing to <a href={`mailto:${site.email}`}>{site.email}</a>. Our full
-            policy is published at{' '}
-            <a href={`${site.companyUrl}/privacy-policy`} target="_blank" rel="noopener">
-              adityachemicals.in/privacy-policy
-            </a>
-            .
-          </p>
+          <p>When you send an enquiry we receive the details you enter, such as your name, company, email address, phone number, country and message. We use them only to answer your enquiry and to follow up on quotations, samples and orders.</p>
+          <h2>Analytics</h2>
+          <p>We may use Google Analytics to understand how visitors use the site. It collects anonymous usage data such as pages viewed and device type. You can block it with your browser settings or the Google Analytics opt-out add-on.</p>
+          <h2>Sharing</h2>
+          <p>We do not sell or rent your information. We share it only with service providers who help us run the website and email, and where the law requires it.</p>
+          <h2>Retention and your rights</h2>
+          <p>We keep enquiry data for as long as needed for our business relationship. You can ask us to access, correct or delete your data by emailing <a href={`mailto:${company.email}`}>{company.email}</a>.</p>
+          <h2>Contact</h2>
+          <p>Questions about this policy: <a href={`mailto:${company.email}`}>{company.email}</a>, {company.phoneIntl}.</p>
         </div>
       </section>
     </>

@@ -1,92 +1,80 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { Fragment } from 'react';
-import { BADGES, productUrl, quoteUrl, site, type Product } from '@/lib/data';
+import { company } from '@/lib/company';
+import { casShort, keySpec, productPath, quotePath } from '@/lib/site';
+import type { Faq, Product } from '@/lib/types';
+import Icon from './Icon';
+import { Rich } from './Rich';
 
-import { Icon } from './Icon';
+export function JsonLd({ data }: { data: object | object[] }) {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }} />;
+}
 
-export { Icon };
+/** Renders a title with one phrase in the main site's italic blue, e.g. "Core Industry <em>Markets</em>". */
+export function Hl({ text, hl }: { text: string; hl?: string }) {
+  // Words with a hyphen ("L-Carnitine") are kept whole so a line never breaks after "L-".
+  const words = (t: string) =>
+    t.split(/(\s+)/).map((w, i) => (w.includes('-') ? <span key={i} className="nw">{w}</span> : w));
+  if (!hl || !text.includes(hl)) return <>{words(text)}</>;
+  const [a, b] = text.split(hl);
+  return <>{words(a)}<em className="hl">{words(hl)}</em>{words(b)}</>;
+}
 
-export const JsonLd = ({ data }: { data: object | object[] }) => (
-  <>
-    {(Array.isArray(data) ? data : [data]).map((d, i) => (
-      <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(d) }} />
-    ))}
-  </>
-);
-
-export function Crumbs({ items }: { items: [string, string][] }) {
+export function SectionHead({ title, hl, lead, center }: { kicker?: string; title: string; hl?: string; lead?: string; center?: boolean }) {
   return (
-    <nav className="crumbs" aria-label="Breadcrumb">
-      {items.map(([href, label], i) =>
-        i < items.length - 1 ? (
-          <Fragment key={href}>
-            <Link href={href}>{label}</Link>
-            <Icon name="chevron_right" />
-          </Fragment>
-        ) : (
-          <span key={href}>{label}</span>
-        )
-      )}
-    </nav>
+    <div className={`section-head${center ? ' is-center' : ''}`}>
+      <h2><Hl text={title} hl={hl} /></h2>
+      {lead && <p className="lead"><Rich text={lead} /></p>}
+    </div>
   );
 }
 
-export function SpecRows({ p }: { p: Product }) {
+/** Product card in the style of the main site's product carousel: photo with the name and CAS set on it. */
+export function ProductCard({ p, priority }: { p: Product; priority?: boolean }) {
+  const k = keySpec(p);
+  return (
+    <article className="pcard">
+      <Link href={productPath(p)} className="pcard-img">
+        <Image src={p.image} alt={p.name} fill sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 33vw" priority={priority} />
+        <span className="pcard-over">
+          <span className="pcard-cat">{p.category.replace(/ and Derivatives$/, '')}</span>
+          <span className="pcard-name">{p.name}</span>
+          <span className="pcard-cas">CAS: {casShort(p)}</span>
+        </span>
+      </Link>
+      <div className="pcard-body">
+        <p>{p.summary}</p>
+        {k && <p className="pcard-spec"><span>{k.label.split(' (')[0]}</span>{k.value}</p>}
+        <div className="pcard-actions">
+          <Link href={productPath(p)} className="link-arrow">Specification <Icon name="arrow" size={16} /></Link>
+          <Link href={quotePath(p)} className="link-plain">Request quote</Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** The specification exactly as published on adityachemicals.in. */
+export function SpecTable({ p }: { p: Product }) {
   const rows: [string, string][] = [
-    ['Product Name', p.name],
-    ['Molecular Formula', p.formula],
-    ['IUPAC Name', p.iupac],
+    ['Product', p.name],
+    ...(p.altNames?.length ? [['Also known as', p.altNames.join(', ')] as [string, string]] : []),
     ['CAS Registry No.', p.cas],
-    ['Shelf Life', p.shelfLife],
+    ['Molecular formula', p.formula],
+    ...(p.iupac ? [['IUPAC name', p.iupac] as [string, string]] : []),
+    ...p.specs.map((a) => [a.label, a.value] as [string, string]),
+    ...(p.grade ? [['Grade', p.grade] as [string, string]] : []),
+    ['Shelf life', p.shelfLife],
   ];
   return (
-    <>
-      {rows
-        .filter(([, v]) => v)
-        .map(([k, v]) => (
-          <tr key={k}>
-            <th scope="row">{k}</th>
-            <td className={/CAS|Formula/.test(k) ? 'mono' : undefined}>{v}</td>
-          </tr>
-        ))}
-    </>
-  );
-}
-
-export function ProductTable({ list }: { list: Product[] }) {
-  return (
-    <div className="table-frame">
-      <table className="table rows">
-        <thead>
-          <tr>
-            <th>Product</th>
-            <th>CAS No.</th>
-            <th>Molecular formula</th>
-            <th>Shelf life</th>
-            <th></th>
-          </tr>
-        </thead>
+    <div className="table-wrap">
+      <table className="table spec">
+        <caption className="sr-only">{p.name} specification</caption>
         <tbody>
-          {list.map((p) => (
-            <tr key={p.slug}>
-              <td>
-                <Link className="pname" href={productUrl(p)}>
-                  {p.image && <Image src={p.image} alt="" width={56} height={40} />}
-                  <span>
-                    {p.name}
-                    {p.flagship && <span className="star">Main product</span>}
-                  </span>
-                </Link>
-              </td>
-              <td className="mono num" data-l="CAS">{p.cas || 'On request'}</td>
-              <td className="mono" data-l="Formula">{p.formula || 'On request'}</td>
-              <td data-l="Shelf life">{p.shelfLife || 'On request'}</td>
-              <td>
-                <Link className="link-arrow" href={productUrl(p)}>
-                  Specification →
-                </Link>
-              </td>
+          {rows.map(([k, v]) => (
+            <tr key={k}>
+              <th scope="row">{k}</th>
+              <td className={k === 'Molecular formula' || k === 'CAS Registry No.' ? 'mono' : undefined}>{v}</td>
             </tr>
           ))}
         </tbody>
@@ -95,124 +83,111 @@ export function ProductTable({ list }: { list: Product[] }) {
   );
 }
 
-export function ProductCard({ p }: { p: Product }) {
+/** Numbered points, like "01 Pioneering Solutions" on the main site's home page. */
+export function Numbered({ items, cols }: { items: { title: string; text: string }[]; cols?: boolean }) {
   return (
-    <article className="pcard">
-      <Link className="pcard-img" href={productUrl(p)} tabIndex={-1} aria-hidden="true">
-        {p.image && <Image src={p.image} alt="" width={900} height={600} sizes="(max-width: 640px) 100vw, 300px" />}
-      </Link>
-      <div className="pcard-body">
-        <h3>
-          <Link href={productUrl(p)}>{p.name}</Link>
-        </h3>
-        <p>
-          CAS: <span className="mono">{p.cas}</span>
-        </p>
-        <div className="pcard-actions">
-          <Link className="btn btn-primary" href={productUrl(p)}>
-            View Details
-          </Link>
-          <Link className="btn btn-line" href={quoteUrl(p)}>
-            Quick Inquiry
-          </Link>
-        </div>
-      </div>
-    </article>
-  );
-}
-
-export function Badges() {
-  return (
-    <div className="badges">
-      {BADGES.map((b) => (
-        <div key={b.alt}>
-          {b.src ? <Image src={b.src} alt={b.alt} width={64} height={64} unoptimized /> : <span className="kosher">{b.alt}</span>}
-          <span>{b.label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function CertList() {
-  return (
-    <ul className="cert-list">
-      {site.certifications.map((c) => (
-        <li key={c.name}>
-          <b>{c.name}</b> <span>· {c.detail}</span>
+    <ol className={`numbered${cols ? ' numbered-cols' : ''}`}>
+      {items.map((f, i) => (
+        <li key={f.title}>
+          <span className="num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+          <div>
+            <h3>{f.title}</h3>
+            {f.text && <p>{f.text}</p>}
+          </div>
         </li>
       ))}
-    </ul>
+    </ol>
   );
 }
 
-export function Enquire({
-  heading = 'Request a quotation',
-  text = 'Send us the product, quantity and delivery country. We reply with price, lead time and a current COA, usually within one working day. Samples are available for evaluation.',
-}: {
-  heading?: string;
-  text?: string;
-}) {
+export function TrustStrip() {
   return (
-    <div className="enquire">
-      <div className="wrap">
-        <div className="inner">
-          <div>
-            <h2>{heading}</h2>
-            <p>{text}</p>
-          </div>
-          <div className="direct">
-            <a href={`tel:${site.phoneIntl}`}>
-              <Icon name="call" />
-              {site.phone}
-            </a>
-            <a href={`mailto:${site.email}`}>
-              <Icon name="mail" />
-              {site.email}
-            </a>
-            <Link className="btn btn-white" href="/contact/">
-              Send an enquiry
-            </Link>
-          </div>
-        </div>
+    <section className="trust" aria-label="Certifications">
+      <div className="wrap trust-in">
+        <p className="trust-label">Certifications</p>
+        <ul className="trust-logos">
+          {company.certifications.filter((c) => c.logo).map((c) => (
+            <li key={c.name} title={`${c.name}: ${c.detail}`}>
+              <Image src={c.logo!} alt={`${c.name} certified`} width={72} height={72} />
+              <span>{c.name}</span>
+            </li>
+          ))}
+        </ul>
       </div>
+    </section>
+  );
+}
+
+export function Stats() {
+  return (
+    <dl className="stats">
+      {company.stats.map((s) => (
+        <div key={s.label} className="stat">
+          <dt>{s.label}</dt>
+          <dd>{s.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function FaqList({ faqs }: { faqs: Faq[] }) {
+  return (
+    <div className="faq">
+      {faqs.map(([q, a], i) => (
+        <details key={q} open={i === 0}>
+          <summary>
+            {q}
+            <span className="faq-icon" aria-hidden="true" />
+          </summary>
+          <p><Rich text={a} /></p>
+        </details>
+      ))}
     </div>
   );
 }
 
-// Closing contact block, worded as on adityachemicals.in.
-export function SourceContact() {
+export function Crumbs({ items }: { items: [string, string][] }) {
   return (
-    <div className="enquire">
+    <nav className="crumbs" aria-label="Breadcrumb">
+      <ol>
+        {items.map(([href, label], i) => (
+          <li key={href}>
+            {i < items.length - 1 ? <Link href={href}>{label}</Link> : <span aria-current="page">{label}</span>}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+export function PageHero({ title, hl, lead, crumbs, children }: { kicker?: string; title: string; hl?: string; lead?: string; crumbs: [string, string][]; children?: React.ReactNode }) {
+  return (
+    <section className="page-hero">
       <div className="wrap">
-        <div className="inner">
-          <div>
-            <h2>Contact us</h2>
-            <p>
-              {site.company} welcomes your interest in its products, quality, and solutions. Please feel free to contact us by the method of your
-              choice.
-            </p>
-          </div>
-          <div className="direct">
-            {site.addresses
-              .filter((a) => a.label !== 'Corporate Office')
-              .map((a) => (
-                <span key={a.label}>
-                  <Icon name="location_on" />
-                  <b>{a.label}:</b> {a.text}
-                </span>
-              ))}
-            <a href={`tel:${site.phoneIntl}`}>
-              <Icon name="call" />
-              {site.phone}
-            </a>
-            <a href={`mailto:${site.email}`}>
-              <Icon name="mail" />
-              {site.email}
-            </a>
+        <Crumbs items={crumbs} />
+        <h1><Hl text={title} hl={hl} /></h1>
+        {lead && <p className="lead"><Rich text={lead} /></p>}
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** Navy call-to-action box, as at the bottom of the adityachemicals.in home page. */
+export function CtaBand({ title, hl, text, button = 'Request Quote / COA / Samples', href = '/contact/' }: { title: string; hl?: string; text: string; button?: string; href?: string }) {
+  return (
+    <section className="cta-band">
+      <div className="wrap">
+        <div className="cta-box">
+          <h2><Hl text={title} hl={hl} /></h2>
+          <p>{text}</p>
+          <div className="cta-actions">
+            <Link href={href} className="btn btn-primary btn-lg">{button}</Link>
+            <a href={`mailto:${company.email}`} className="cta-mail">{company.email}</a>
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

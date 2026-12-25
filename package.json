@@ -1,9 +1,8 @@
 {
   "name": "magnesiumglycinate",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "magnesiumglycinate.com — magnesium product site for Aditya Chemicals (Next.js)",
-  "type": "module",
+  "description": "magnesiumglycinates.com — Aditya Chemicals product website (Next.js)",
   "engines": {
     "node": ">=20.9"
   },
@@ -11,12 +10,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "sync": "node scripts/sync.mjs",
-    "update": "node scripts/sync.mjs && next build",
-    "export": "STATIC_EXPORT=1 next build"
+    "export": "STATIC_EXPORT=1 next build",
+    "typecheck": "tsc --noEmit",
+    "sync": "node scripts/sync-catalog.mjs"
   },
   "dependencies": {
-    "next": "^16.4.0",
+    "next": "^16.5.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

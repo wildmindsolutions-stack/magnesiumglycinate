@@ -1,24 +1,17 @@
 import Link from 'next/link';
+import { site } from '@/lib/site';
 
 export default function NotFound() {
   return (
-    <>
-      <div className="page-head">
-        <div className="wrap">
-          <h1>Page not found</h1>
-          <p>The page you requested does not exist or has moved.</p>
+    <section className="page-hero notfound">
+      <div className="wrap narrow">
+        <h1>Page not found</h1>
+        <p className="lead">The page you are looking for has moved or doesn’t exist.</p>
+        <div className="hero-actions">
+          <Link href="/" className="btn btn-primary">Go to {site.name}</Link>
+          <Link href="/products/" className="btn btn-ghost">Browse products</Link>
         </div>
       </div>
-      <section>
-        <div className="wrap" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <Link className="btn btn-primary" href="/">
-            Go to the home page
-          </Link>
-          <Link className="btn btn-line" href="/products/">
-            View magnesium products
-          </Link>
-        </div>
-      </section>
-    </>
+    </section>
   );
 }

@@ -4,45 +4,68 @@ import Script from 'next/script';
 import Footer from '@/components/Footer';
 import Header from '@/components/Header';
 import { JsonLd } from '@/components/ui';
-import { flagship, productUrl, site } from '@/lib/data';
-import { organizationSchema } from '@/lib/schema';
+import { company } from '@/lib/company';
+import { gaId, origin, site, siteDescription } from '@/lib/site';
+import { theme } from '@/lib/theme';
+import { organizationSchema, websiteSchema } from '@/lib/schema';
+import { pageMeta, siteKeywords } from '@/lib/seo';
 import './globals.css';
 
-// Same typefaces as adityachemicals.in.
-const manrope = Manrope({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700', '800'], variable: '--font-manrope', display: 'swap' });
-const hanken = Hanken_Grotesk({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-hanken', display: 'swap' });
+// Same typefaces as adityachemicals.in: Manrope for headings and text, Hanken Grotesk for buttons and labels.
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
+const hanken = Hanken_Grotesk({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-label', display: 'swap' });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(site.domain),
-  title: { default: site.name, template: `%s | ${site.company}` },
-  description: site.tagline,
-  openGraph: { type: 'website', siteName: site.name, images: [flagship.image ?? '/assets/img/brand/plant.jpg'] },
-  twitter: { card: 'summary_large_image' },
+  ...pageMeta({ path: '/', title: site.home.metaTitle, absoluteTitle: true, description: siteDescription }),
+  metadataBase: new URL(origin),
+  title: { default: site.home.metaTitle, template: `%s | ${site.name}` },
+  keywords: siteKeywords(),
+  applicationName: site.name,
+  authors: [{ name: company.name, url: company.url }],
+  creator: company.name,
+  publisher: company.name,
+  formatDetection: { telephone: false, email: false, address: false },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 } },
+  category: 'business',
+  ...(site.googleVerification || site.bingVerification
+    ? {
+        verification: {
+          ...(site.googleVerification ? { google: site.googleVerification } : {}),
+          ...(site.bingVerification ? { other: { 'msvalidate.01': site.bingVerification } } : {}),
+        },
+      }
+    : {}),
 };
 
-export const viewport: Viewport = { themeColor: '#0a192f' };
+export const viewport: Viewport = { themeColor: theme.ink, width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const t = theme;
+  const vars = {
+    '--brand': t.brand,
+    '--brand-deep': t.brandDeep,
+    '--accent': t.accent,
+    '--tint': t.tint,
+    '--ink': t.ink,
+  } as React.CSSProperties;
   return (
-    <html lang="en" className={`${manrope.variable} ${hanken.variable}`}>
-      <head>
-        {/* Icon font used on adityachemicals.in; next/font cannot load icon fonts. */}
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&display=block" />
-        <JsonLd data={organizationSchema()} />
-      </head>
+    <html lang={site.market === 'us' ? 'en-US' : 'en'} className={`${manrope.variable} ${hanken.variable}`} style={vars}>
       <body>
-        <a className="skip" href="#main">
-          Skip to content
-        </a>
-        <Header company={site.company} phone={site.phone} phoneIntl={site.phoneIntl} email={site.email} flagshipHref={productUrl(flagship)} />
+        <JsonLd data={[organizationSchema(), websiteSchema()]} />
+        <a className="skip" href="#main">Skip to content</a>
+        <div className="topbar">
+          <div className="topbar-in">
+            <a href={company.url}>Visit adityachemicals.in <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+        <Header name={site.name} nav={site.nav} />
         <main id="main">{children}</main>
         <Footer />
-        {site.gaId && (
+        {gaId && (
           <>
-            <Script src={`https://www.googletagmanager.com/gtag/js?id=${site.gaId}`} strategy="afterInteractive" />
+            <Script src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} strategy="afterInteractive" />
             <Script id="ga" strategy="afterInteractive">
-              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${site.gaId}');`}
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${gaId}');`}
             </Script>
           </>
         )}
